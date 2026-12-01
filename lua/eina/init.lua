@@ -22,6 +22,12 @@ local state = {
   compass = compass.restore(saved.compass),
   timer = nil, -- plays the animation while the window is open
   step = 1, -- which step of sprite.animation is showing
+  frame = "idle", -- the face showing right now
+  shift = 0, -- how far eina is from the middle right now
+  -- What the habitat shows: "pet" (eina) or "feed" (the book list).
+  screen = "pet",
+  selected = 1, -- the highlighted book in the feed list
+  prev_win = nil, -- where your cursor was before entering eina, to go back
 }
 
 local BORDER = 2 -- the border adds one cell on each side
@@ -44,7 +50,6 @@ local function window_config(width, height)
     title = " eina ",
     title_pos = "left",
     style = "minimal",
-    focusable = false,
     noautocmd = true,
     zindex = 50,
   })
@@ -54,19 +59,53 @@ function M.is_open()
   return state.win ~= nil and vim.api.nvim_win_is_valid(state.win)
 end
 
--- Fills the buffer with the whole habitat, showing eina with one frame,
--- `shift` columns away from the middle (negative = left).
-local function draw(frame, shift)
-  local sprite_lines, sprite_marks = render.to_lines(sprite.frames[frame])
-  local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
-  local x = math.floor((habitat.width - sprite_width) / 2) + (shift or 0)
-  x = math.max(0, math.min(x, habitat.width - sprite_width)) -- stay inside the box
-  local lines, marks = habitat.build(sprite_lines, sprite_marks, x, state.status)
+local function is_inside()
+  return M.is_open() and vim.api.nvim_get_current_win() == state.win
+end
+
+-- The cursor would sit on top of eina, so it's hidden while it's in eina's
+-- window: 'guicursor' is pointed at a see-through color, and put back after.
+local saved_guicursor = nil
+
+local function hide_cursor()
+  if saved_guicursor == nil then
+    saved_guicursor = vim.o.guicursor
+    vim.o.guicursor = "a:EinaHiddenCursor"
+  end
+end
+
+local function show_cursor()
+  if saved_guicursor ~= nil then
+    vim.o.guicursor = saved_guicursor
+    saved_guicursor = nil
+  end
+end
+
+-- Fills the buffer with the whole habitat, showing the current screen.
+local function draw()
+  local scene_lines, scene_marks, cursor_row
+  if state.screen == "feed" then
+    local titles = M.book_titles()
+    scene_lines, scene_marks, cursor_row =
+      habitat.list_scene(titles, state.selected, "j/k move · Enter feed · Esc back")
+  else
+    local sprite_lines, sprite_marks = render.to_lines(sprite.frames[state.frame])
+    local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
+    local x = math.floor((habitat.width - sprite_width) / 2) + state.shift
+    x = math.max(0, math.min(x, habitat.width - sprite_width)) -- stay inside the box
+    scene_lines, scene_marks = habitat.pet_scene(sprite_lines, sprite_marks, x)
+  end
+  local lines, marks = habitat.build(scene_lines, scene_marks, state.status)
 
   vim.bo[state.buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
   vim.bo[state.buf].modifiable = false
   highlight.apply(state.buf, marks, sprite.palette)
+
+  -- Park the cursor on the picked book, or on the actions row. It's hidden,
+  -- but this keeps it from landing somewhere odd if hiding isn't supported.
+  local row = cursor_row and (cursor_row + 2) or 1 -- +1 for the actions row, +1 because rows count from 1
+  vim.api.nvim_win_set_cursor(state.win, { row, 0 })
 end
 
 local function stop_animation()
@@ -86,26 +125,88 @@ local function play()
     return
   end
   local step = sprite.animation[state.step]
-  draw(step.frame, step.shift)
+  state.frame, state.shift = step.frame, step.shift or 0
+  draw()
   state.step = state.step % #sprite.animation + 1 -- after the last, back to 1
   -- The timer calls back from outside Neovim's main loop, where most of
   -- Neovim's functions can't be used; schedule_wrap moves the call back in.
   state.timer:start(step.ms, 0, vim.schedule_wrap(play))
 end
 
+local function show(screen)
+  state.screen = screen
+  draw()
+end
+
+-- The action keys. They only exist in eina's buffer, so they never get in
+-- the way of your normal editing.
+local function set_keys()
+  local function map(key, action)
+    vim.keymap.set("n", key, action, { buffer = state.buf, nowait = true, silent = true })
+  end
+  local function coming_soon(name)
+    return function()
+      vim.notify("eina: " .. name .. " is coming soon")
+    end
+  end
+  local function move(by)
+    return function()
+      if state.screen == "feed" then
+        state.selected = math.max(1, math.min(#books, state.selected + by))
+        draw()
+      end
+    end
+  end
+
+  map("f", function()
+    state.selected = 1
+    show("feed")
+  end)
+  map("b", coming_soon("Books"))
+  map("s", coming_soon("Stats"))
+  map("q", M.close)
+  map("<Esc>", function()
+    if state.screen == "feed" then
+      show("pet")
+    else
+      M.close()
+    end
+  end)
+  map("j", move(1))
+  map("<Down>", move(1))
+  map("k", move(-1))
+  map("<Up>", move(-1))
+  map("<CR>", function()
+    if state.screen == "feed" then
+      M.feed(books[state.selected].title)
+      show("pet")
+    end
+  end)
+end
+
+-- Opens eina and puts your cursor in it.
 function M.open()
   if M.is_open() then
     return
   end
 
+  state.prev_win = vim.api.nvim_get_current_win()
   state.width = habitat.width
   state.height = habitat.height
+  state.screen = "pet"
   state.buf = vim.api.nvim_create_buf(false, true) -- unlisted scratch buffer
   vim.bo[state.buf].bufhidden = "wipe"
 
-  state.win = vim.api.nvim_open_win(state.buf, false, window_config(state.width, state.height))
+  state.win = vim.api.nvim_open_win(state.buf, true, window_config(state.width, state.height))
   -- Use the editor background instead of the float's, so the pet blends in.
   vim.wo[state.win].winhighlight = "NormalFloat:Normal"
+
+  set_keys()
+  -- Hide the cursor while it's in eina's window, show it again when it
+  -- leaves (by closing eina, or jumping to another window with <C-w>).
+  hide_cursor()
+  vim.api.nvim_create_autocmd("WinEnter", { buffer = state.buf, callback = hide_cursor })
+  vim.api.nvim_create_autocmd({ "WinLeave", "BufWipeout" }, { buffer = state.buf, callback = show_cursor })
 
   stop_animation() -- in case a timer from a window closed with :only is left
   state.timer = vim.uv.new_timer()
@@ -113,19 +214,28 @@ function M.open()
   play()
 end
 
+-- Closes eina and puts your cursor back where it was.
 function M.close()
   stop_animation()
+  show_cursor()
+  if is_inside() and state.prev_win and vim.api.nvim_win_is_valid(state.prev_win) then
+    vim.api.nvim_set_current_win(state.prev_win)
+  end
   if M.is_open() then
     vim.api.nvim_win_close(state.win, true)
   end
   state.win, state.buf = nil, nil
 end
 
+-- Closed: open it. Open but you're elsewhere: jump into it. Inside: close it.
 function M.toggle()
-  if M.is_open() then
-    M.close()
-  else
+  if not M.is_open() then
     M.open()
+  elseif not is_inside() then
+    state.prev_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_set_current_win(state.win)
+  else
+    M.close()
   end
 end
 
@@ -142,7 +252,7 @@ local function signed(n)
 end
 
 -- Feeds eina the book with this title (any capitalization) and says where it
--- landed. For testing the compass until the Feed action exists.
+-- landed. Used by the [f] Feed list and by `:Eina feed`.
 function M.feed(title)
   for _, book in ipairs(books) do
     if book.title:lower() == vim.trim(title):lower() then

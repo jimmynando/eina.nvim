@@ -1,7 +1,6 @@
 -- The box eina lives in, top to bottom:
 --   actions row   [f] Feed   [b] Books ...
---   air           (empty rows, however many fit)
---   the pet       standing on...
+--   scene         eina standing on the floor, or a list (like the books)
 --   the floor     ▔▔▔▔▔▔▔▔
 --   status bars   mood and satiety
 -- The box is wider than the pet so it has room to move later.
@@ -9,8 +8,9 @@ local M = {}
 
 M.width = 44 -- inside the border, in columns
 M.height = 14
+M.scene_height = M.height - 5 -- minus actions, floor, 2 bars and the gap between them
 
--- Shown above eina. Display only for now: the keys don't do anything yet.
+-- Shown above eina. The keys work while your cursor is in eina's window.
 M.actions = {
   { key = "f", label = "Feed" },
   { key = "b", label = "Books" },
@@ -62,11 +62,76 @@ local function bar_pieces(label, percent, group)
   }
 end
 
--- Lays out the whole habitat. `sprite_lines` and `sprite_marks` come from
--- render.to_lines; `x` is how many columns from the left edge the pet stands;
+-- The scene with eina in it. `sprite_lines` and `sprite_marks` come from
+-- render.to_lines; `x` is how many columns from the left edge it stands.
+-- Whatever height is left over becomes air above it, so eina always stands
+-- on the floor. Returns the scene's lines and marks.
+function M.pet_scene(sprite_lines, sprite_marks, x)
+  local lines = {}
+  for _ = 1, M.scene_height - #sprite_lines do
+    lines[#lines + 1] = ""
+  end
+
+  -- Shift the sprite's colors by the same amount as its text:
+  -- down past the air, and `x` bytes right (the padding spaces).
+  local top = #lines
+  for _, line in ipairs(sprite_lines) do
+    lines[#lines + 1] = string.rep(" ", x) .. line
+  end
+  local marks = {}
+  for _, mark in ipairs(sprite_marks) do
+    marks[#marks + 1] = {
+      row = mark.row + top,
+      col = mark.col + x,
+      end_col = mark.end_col + x,
+      fg = mark.fg,
+      bg = mark.bg,
+    }
+  end
+  return lines, marks
+end
+
+-- A scene with a list to pick from, like:
+--
+--     > Das Kapital
+--       The Wealth of Nations
+--   ...
+--    j/k move · Enter feed · Esc back
+--
+-- `items` are the texts, `selected` the index of the highlighted one, `hint`
+-- the help line at the bottom. If the list is too long, it scrolls so the
+-- selected item is always visible. Returns the scene's lines and marks, and
+-- the row the selected item is on.
+function M.list_scene(items, selected, hint)
+  local slots = M.scene_height - 3 -- a gap on top, a gap and the hint at the bottom
+  local first = math.max(1, math.min(selected - slots + 1, #items - slots + 1))
+
+  local lines, marks = { "" }, {}
+  local selected_row = 0
+  for i = first, math.min(#items, first + slots - 1) do
+    local row = #lines
+    if i == selected then
+      local line, line_marks = join(row, { { "   " }, { "> " .. items[i], "EinaSelected" } })
+      lines[#lines + 1] = line
+      vim.list_extend(marks, line_marks)
+      selected_row = row
+    else
+      lines[#lines + 1] = "     " .. items[i]
+    end
+  end
+  while #lines < M.scene_height - 1 do
+    lines[#lines + 1] = ""
+  end
+  local line, line_marks = join(#lines, { { " " .. hint, "EinaHint" } })
+  lines[#lines + 1] = line
+  vim.list_extend(marks, line_marks)
+  return lines, marks, selected_row
+end
+
+-- Lays out the whole habitat around a scene (from pet_scene or list_scene).
 -- `status` holds the bar values, e.g. { mood = 100, satiety = 80 }.
 -- Returns the habitat's lines and marks.
-function M.build(sprite_lines, sprite_marks, x, status)
+function M.build(scene_lines, scene_marks, status)
   local lines, marks = {}, {}
   local function add(pieces)
     local line, line_marks = join(#lines, pieces)
@@ -76,27 +141,12 @@ function M.build(sprite_lines, sprite_marks, x, status)
 
   add(actions_pieces())
 
-  -- Whatever height is left over becomes air, so the pet always stands on
-  -- the floor and the box keeps the same size.
-  local air = M.height - #sprite_lines - 5 -- actions, floor, 2 bars and the gap between them
-  for _ = 1, air do
-    add({})
-  end
-
-  -- Shift the sprite's colors by the same amount as its text:
-  -- down past the rows above it, and `x` bytes right (the padding spaces).
   local top = #lines
-  for _, line in ipairs(sprite_lines) do
-    lines[#lines + 1] = string.rep(" ", x) .. line
-  end
-  for _, mark in ipairs(sprite_marks) do
-    marks[#marks + 1] = {
-      row = mark.row + top,
-      col = mark.col + x,
-      end_col = mark.end_col + x,
-      fg = mark.fg,
-      bg = mark.bg,
-    }
+  vim.list_extend(lines, scene_lines)
+  for _, mark in ipairs(scene_marks) do
+    local moved = vim.deepcopy(mark)
+    moved.row = mark.row + top
+    marks[#marks + 1] = moved
   end
 
   add({ { string.rep(FLOOR, M.width), "EinaFloor" } })
