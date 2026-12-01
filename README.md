@@ -22,11 +22,11 @@ Early days. What works today:
 - eina in a habitat window in the center of the screen
 - an idle animation: it blinks, glances left and right, and shivers
 - mood and satiety bars
-- feeding eina books with `:Eina feed`, which moves it on the grid
+- feeding eina books, which moves it on the grid
 - eina remembers where it is between Neovim sessions
 
-Not yet: the actions (`[f]`, `[b]`, `[s]`, `[q]`) are shown but don't do
-anything, the bars stay full, and eina doesn't change form yet.
+Not yet: `[b] Books` and `[s] Stats` say "coming soon", the bars stay full,
+and eina doesn't change form yet.
 
 ## Requirements
 
@@ -43,10 +43,20 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ## Usage
 
-`:Eina` shows or hides eina.
+`:Eina` opens eina and puts your cursor in it. Run it again to close eina, or,
+if you've moved to another window meanwhile, to jump back in.
 
-`:Eina feed <book>` feeds it a book (Tab completes the titles) and tells you
-where it landed:
+Inside eina's window:
+
+| Key | Does |
+|---|---|
+| `f` | Feed: opens the book list. `j`/`k` to pick, `Enter` to feed, `Esc` to go back |
+| `b` | Books (coming soon) |
+| `s` | Stats (coming soon) |
+| `q` or `Esc` | Close eina and go back to your code |
+
+You can also feed eina from the command line with `:Eina feed <book>` (Tab
+completes the titles). Either way, it tells you where eina landed:
 
 ```
 eina ate Leviathan → econ 0, social +2 (moderate)

@@ -18,11 +18,18 @@ local habitat_colors = {
   EinaSatiety = "DiagnosticInfo", -- blue
   EinaLow = "DiagnosticError", -- red, for bars below 30%
   EinaBarEmpty = "NonText", -- dim, for the empty part of a bar
+  EinaSelected = "PmenuSel", -- the picked item in a list
+  EinaHint = "Comment", -- the help line under a list
 }
 for name, target in pairs(habitat_colors) do
   defined[name] = { link = target, default = true }
   vim.api.nvim_set_hl(0, name, defined[name])
 end
+
+-- A fully see-through cursor, used to hide the cursor while it's in eina's
+-- window (see init.lua).
+defined.EinaHiddenCursor = { blend = 100, nocombine = true }
+vim.api.nvim_set_hl(0, "EinaHiddenCursor", defined.EinaHiddenCursor)
 
 vim.api.nvim_create_autocmd("ColorScheme", {
   group = vim.api.nvim_create_augroup("eina_highlight", { clear = true }),
