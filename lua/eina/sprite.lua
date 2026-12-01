@@ -95,9 +95,24 @@ M.animation = {
 }
 
 -- Colors are hex codes or color names (see :help gui-colors).
+-- Empty pixel rows above eina's head, where symbols like the heart appear.
+M.headroom = 4
+
+-- Shown above eina's head for a moment each time you pet it. Drawn on a
+-- canvas that starts at the top of the headroom: the first 4 rows are above
+-- the head, and row 5 is the top row of eina's ears.
+M.heart = {
+  "....hh.hh....",
+  "...hhhhhhh...",
+  "....hhhhh....",
+  ".....hhh.....",
+  "......h......",
+}
+
 M.palette = {
   ["#"] = "#ebdbb2", -- light cream, readable on dark themes
   ["_"] = "#ebdbb2", -- the closed eyes, same cream
+  ["h"] = "#b00000", -- the heart, red as blood
 }
 
 return M

@@ -11,11 +11,12 @@ M.height = 14
 M.scene_height = M.height - 5 -- minus actions, floor, 2 bars and the gap between them
 
 -- Shown above eina. The keys work while your cursor is in eina's window.
+-- q (and Esc) also close eina, but there's no room to show it here.
 M.actions = {
   { key = "f", label = "Feed" },
+  { key = "p", label = "Pet" },
   { key = "b", label = "Books" },
   { key = "s", label = "Stats" },
-  { key = "q", label = "Close" },
 }
 
 local FLOOR = "▔"
