@@ -115,15 +115,20 @@ local function draw()
   elseif state.screen == "stats" then
     scene_lines, scene_marks = habitat.stats_scene(state.compass)
   else
-    -- Add the headroom above eina's head, and the heart in it if it's showing.
+    -- Add the headroom above eina's head, where the heart or symbol goes.
     local frame = sprite.frames[state.frame]
     local rows = {}
     for _ = 1, sprite.headroom do
       rows[#rows + 1] = string.rep(".", #frame[1])
     end
     vim.list_extend(rows, frame)
+    -- Above the head: the heart right after a pet, otherwise the symbol of
+    -- eina's form (moderate has none).
+    local symbol = sprite.symbols[compass.form(state.compass)]
     if state.heart then
       rows = render.overlay(rows, sprite.heart)
+    elseif symbol then
+      rows = render.overlay(rows, symbol)
     end
     local sprite_lines, sprite_marks = render.to_lines(rows)
     local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
