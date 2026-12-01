@@ -129,6 +129,63 @@ function M.list_scene(items, selected, hint)
   return lines, marks, selected_row
 end
 
+-- Which corner a push goes toward, as a form name, or nil if it's straight
+-- along one axis (then it doesn't point at any corner).
+local function corner(econ, social)
+  if econ == 0 or social == 0 then
+    return nil
+  end
+  return (social > 0 and "authoritarian" or "libertarian") .. "-" .. (econ < 0 and "left" or "right")
+end
+
+-- A book's push as arrows, one per step: left/right first, then up/down.
+-- e.g. econ -3, social 1 → "←←←↑" (3 left, 1 up toward authority).
+local function arrows(book)
+  return string.rep(book.econ < 0 and "←" or "→", math.abs(book.econ))
+    .. string.rep(book.social > 0 and "↑" or "↓", math.abs(book.social))
+end
+
+-- The Books screen: every book with the direction it pushes eina, as arrows
+-- coloured like the corner they point to. It takes the whole box below the
+-- actions (see `full` in M.build).
+--
+--   ←←←↑ The Communist Manifesto
+--   →↑↑↑ The Conservative Mind
+--    b/Esc back
+--
+-- `books` is the book list; `top` is the first one to show, for scrolling
+-- when there are more books than rows. Returns the scene's lines and marks.
+function M.books_scene(books, top)
+  local sprite = require("eina.sprite")
+  local rows = M.height - 1 - 2 -- the whole box, minus a gap on top and the hint
+  local width = 0 -- arrows are padded to the same width so the titles line up
+  for _, book in ipairs(books) do
+    width = math.max(width, vim.fn.strchars(arrows(book)))
+  end
+
+  local lines, marks = { "" }, {}
+  for i = top, math.min(#books, top + rows - 1) do
+    local book = books[i]
+    local text = arrows(book)
+    local pad = string.rep(" ", width - vim.fn.strchars(text))
+    local color = sprite.marker_colors[corner(book.econ, book.social)]
+    local line, line_marks = join(#lines, { { text, nil }, { pad .. " " .. book.title } })
+    if color then
+      line_marks[#line_marks + 1] = { row = #lines, col = 0, end_col = #text, fg = color }
+    end
+    lines[#lines + 1] = line
+    vim.list_extend(marks, line_marks)
+  end
+  while #lines < M.height - 2 do
+    lines[#lines + 1] = ""
+  end
+  local hint = #books > rows and " j/k scroll · b/Esc back" or " b/Esc back"
+  local line, line_marks = join(#lines, { { hint, "EinaHint" } })
+  lines[#lines + 1] = line
+  vim.list_extend(marks, line_marks)
+  return lines, marks
+end
+
 -- Stats grid sizes: each corner (a form) is CORNER_COLS x CORNER_ROWS cells,
 -- and the moderate plus between them is BAND_COLS wide and BAND_ROWS tall.
 -- Up/down, eina's dot is half a row tall (it can sit in the top or bottom half
