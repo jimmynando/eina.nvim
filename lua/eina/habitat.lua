@@ -7,7 +7,7 @@
 local M = {}
 
 M.width = 44 -- inside the border, in columns
-M.height = 15
+M.height = 14
 M.scene_height = M.height - 5 -- minus actions, floor, 2 bars and the gap between them
 
 -- Shown above eina. The keys work while your cursor is in eina's window.
@@ -155,12 +155,27 @@ end
 --
 -- `books` is the book list; `top` is the first one to show, for scrolling
 -- when there are more books than rows. Returns the scene's lines and marks.
+-- How many books the Books screen shows at once: the whole box below the
+-- actions, minus an empty row on top and the hint at the bottom.
+function M.books_rows()
+  return M.height - 1 - 2
+end
+
 function M.books_scene(books, top)
   local sprite = require("eina.sprite")
-  local rows = M.height - 1 - 2 -- the whole box, minus a gap on top and the hint
+  local rows = M.books_rows()
   local width = 0 -- arrows are padded to the same width so the titles line up
   for _, book in ipairs(books) do
     width = math.max(width, vim.fn.strchars(arrows(book)))
+  end
+
+  -- A title too long for what's left of the row is shortened with "…".
+  local room = M.width - 1 - width - 1 -- minus the margin, the arrows and a space
+  local function fit(title)
+    if vim.fn.strchars(title) <= room then
+      return title
+    end
+    return vim.fn.strcharpart(title, 0, room - 1) .. "…"
   end
 
   local lines, marks = { "" }, {}
@@ -169,9 +184,9 @@ function M.books_scene(books, top)
     local text = arrows(book)
     local pad = string.rep(" ", width - vim.fn.strchars(text))
     local color = sprite.marker_colors[corner(book.econ, book.social)]
-    local line, line_marks = join(#lines, { { text, nil }, { pad .. " " .. book.title } })
+    local line, line_marks = join(#lines, { { " " }, { text, nil }, { pad .. " " .. fit(book.title) } })
     if color then
-      line_marks[#line_marks + 1] = { row = #lines, col = 0, end_col = #text, fg = color }
+      line_marks[#line_marks + 1] = { row = #lines, col = 1, end_col = 1 + #text, fg = color }
     end
     lines[#lines + 1] = line
     vim.list_extend(marks, line_marks)
@@ -225,11 +240,9 @@ end
 -- corners are the 4 forms; the blank plus between them is moderate. It takes
 -- the whole box below the actions (see `full` in M.build).
 --
---                    authority
---          ▒▒▒▒▒▒▒▒▒           ▒▒▒▀▒▒▒▒▒
+--          ▒▒▒▒▒▒▒▒▒ authority ▒▒▒▀▒▒▒▒▒
 --    left               ·                     right
---          ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒▒▒
---                     freedom
+--          ▒▒▒▒▒▒▒▒▒  freedom  ▒▒▒▒▒▒▒▒▒
 --
 -- `position` is eina's compass position. Returns the scene's lines and marks.
 function M.stats_scene(position)
@@ -243,10 +256,6 @@ function M.stats_scene(position)
   local center_col = place(0, CORNER_COLS, BAND_COLS)
   local center_row = vertical(0)
 
-  local function centered(text)
-    return string.rep(" ", math.floor((M.width - #text) / 2)) .. text
-  end
-
   local lines, marks = {}, {}
   local function add(pieces)
     local line, line_marks = join(#lines, pieces)
@@ -254,13 +263,17 @@ function M.stats_scene(position)
     vim.list_extend(marks, line_marks)
   end
 
+  -- "authority" and "freedom" go inside the blank plus, in its top and
+  -- bottom rows, so the map doesn't need extra rows for them.
+  local labels = { [0] = "authority", [grid_rows - 1] = "freedom" }
+
   -- Any rows the map doesn't need go on top, as space below the actions row.
-  local map_rows = grid_rows + 2 -- plus the "authority" and "freedom" rows
-  for _ = 1, M.height - 1 - map_rows do
+  for _ = 1, M.height - 1 - grid_rows do
     add({})
   end
-  add({ { centered("authority"), "EinaHint" } })
   for row = 0, grid_rows - 1 do
+    local label = labels[row]
+    local label_start = label and CORNER_COLS + math.floor((BAND_COLS - #label) / 2)
     local in_band_row = row >= CORNER_ROWS and row < CORNER_ROWS + BAND_ROWS
     local pieces = {}
     if row == center_row then
@@ -274,6 +287,8 @@ function M.stats_scene(position)
         pieces[#pieces + 1] = { dot_on_top and "▀" or "▄", "EinaDot" }
       elseif row == center_row and col == center_col then
         pieces[#pieces + 1] = { "·", "EinaHint" }
+      elseif label and col >= label_start and col < label_start + #label then
+        pieces[#pieces + 1] = { label:sub(col - label_start + 1, col - label_start + 1), "EinaHint" }
       elseif in_band_row or in_band_col then
         pieces[#pieces + 1] = { " " }
       else
@@ -285,7 +300,6 @@ function M.stats_scene(position)
     end
     add(pieces)
   end
-  add({ { centered("freedom"), "EinaHint" } })
 
   return lines, marks
 end
