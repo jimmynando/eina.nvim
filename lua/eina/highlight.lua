@@ -19,7 +19,9 @@ local habitat_colors = {
   EinaLow = "DiagnosticError", -- red, for bars below 30%
   EinaBarEmpty = "NonText", -- dim, for the empty part of a bar
   EinaSelected = "PmenuSel", -- the picked item in a list
-  EinaHint = "Comment", -- the help line under a list
+  EinaHint = "Comment", -- the help line under a list, and the Stats labels
+  EinaZone = "NonText", -- the shaded corners on the Stats grid
+  EinaDot = "Special", -- eina's dot on the Stats grid
 }
 for name, target in pairs(habitat_colors) do
   defined[name] = { link = target, default = true }

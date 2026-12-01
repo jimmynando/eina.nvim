@@ -24,9 +24,10 @@ Early days. What works today:
 - mood and satiety bars
 - feeding eina books, which moves it on the grid
 - eina remembers where it is between Neovim sessions
+- a Stats map showing where eina is on the grid
 
-Not yet: `[b] Books` and `[s] Stats` say "coming soon", the bars stay full,
-and eina doesn't change form yet.
+Not yet: `[b] Books` says "coming soon", the bars stay full, and eina doesn't
+change form yet.
 
 ## Requirements
 
@@ -52,7 +53,7 @@ Inside eina's window:
 |---|---|
 | `f` | Feed: opens the book list. `j`/`k` to pick, `Enter` to feed, `Esc` to go back |
 | `b` | Books (coming soon) |
-| `s` | Stats (coming soon) |
+| `s` | Stats: a map of the grid with eina as a dot. `s` or `Esc` to go back |
 | `q` or `Esc` | Close eina and go back to your code |
 
 You can also feed eina from the command line with `:Eina feed <book>` (Tab

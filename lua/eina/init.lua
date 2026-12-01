@@ -24,7 +24,8 @@ local state = {
   step = 1, -- which step of sprite.animation is showing
   frame = "idle", -- the face showing right now
   shift = 0, -- how far eina is from the middle right now
-  -- What the habitat shows: "pet" (eina) or "feed" (the book list).
+  -- What the habitat shows: "pet" (eina), "feed" (the book list) or
+  -- "stats" (the compass grid).
   screen = "pet",
   selected = 1, -- the highlighted book in the feed list
   prev_win = nil, -- where your cursor was before entering eina, to go back
@@ -88,6 +89,8 @@ local function draw()
     local titles = M.book_titles()
     scene_lines, scene_marks, cursor_row =
       habitat.list_scene(titles, state.selected, "j/k move · Enter feed · Esc back")
+  elseif state.screen == "stats" then
+    scene_lines, scene_marks = habitat.stats_scene(state.compass)
   else
     local sprite_lines, sprite_marks = render.to_lines(sprite.frames[state.frame])
     local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
@@ -163,10 +166,12 @@ local function set_keys()
     show("feed")
   end)
   map("b", coming_soon("Books"))
-  map("s", coming_soon("Stats"))
+  map("s", function()
+    show(state.screen == "stats" and "pet" or "stats")
+  end)
   map("q", M.close)
   map("<Esc>", function()
-    if state.screen == "feed" then
+    if state.screen ~= "pet" then
       show("pet")
     else
       M.close()
