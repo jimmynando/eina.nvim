@@ -128,7 +128,95 @@ function M.list_scene(items, selected, hint)
   return lines, marks, selected_row
 end
 
--- Lays out the whole habitat around a scene (from pet_scene or list_scene).
+-- Stats grid sizes: each corner (a form) is CORNER_COLS x CORNER_ROWS cells,
+-- and the moderate plus between them is BAND_COLS wide and BAND_ROWS tall.
+local CORNER_COLS, BAND_COLS = 9, 11
+local CORNER_ROWS, BAND_ROWS = 3, 1
+
+-- Which cell a compass value falls in, counting from the negative end (left,
+-- or freedom). The values in each zone are spread over that zone's cells, so
+-- a cell is always in the same zone as the value it shows.
+local function place(value, corner_cells, band_cells)
+  local compass = require("eina.compass")
+  local limit, moderate = compass.LIMIT, compass.MODERATE
+  local corner_span = limit - moderate - 1 -- e.g. -10..-4 is 6 steps
+  local function spread(steps, span, cells)
+    return span == 0 and 0 or math.floor(steps * (cells - 1) / span + 0.5)
+  end
+  if value < -moderate then
+    return spread(value + limit, corner_span, corner_cells)
+  elseif value <= moderate then
+    return corner_cells + spread(value + moderate, 2 * moderate, band_cells)
+  else
+    return corner_cells + band_cells + spread(value - moderate - 1, corner_span, corner_cells)
+  end
+end
+
+-- The Stats screen: a map of the compass with eina as a dot. The shaded
+-- corners are the 4 forms; the blank plus between them is moderate.
+--
+--                    authority
+--          ▒▒▒▒▒▒▒▒▒           ▒▒▒●▒▒▒▒▒
+--    left               ·                     right
+--          ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒▒▒
+--                     freedom
+--
+-- `position` is eina's compass position. Returns the scene's lines and marks.
+function M.stats_scene(position)
+  local grid_cols = 2 * CORNER_COLS + BAND_COLS
+  local grid_rows = 2 * CORNER_ROWS + BAND_ROWS
+  local left = math.floor((M.width - grid_cols) / 2) -- where the grid starts
+  local middle_row = CORNER_ROWS -- the row the "left" and "right" labels go on
+
+  local dot_col = place(position.econ, CORNER_COLS, BAND_COLS)
+  -- Rows count from the top, and the top is authority (+), so flip it.
+  local dot_row = grid_rows - 1 - place(position.social, CORNER_ROWS, BAND_ROWS)
+
+  local function centered(text)
+    return string.rep(" ", math.floor((M.width - #text) / 2)) .. text
+  end
+
+  local lines, marks = {}, {}
+  local function add(pieces)
+    local line, line_marks = join(#lines, pieces)
+    lines[#lines + 1] = line
+    vim.list_extend(marks, line_marks)
+  end
+
+  add({ { centered("authority"), "EinaHint" } })
+  for row = 0, grid_rows - 1 do
+    local in_band_row = row >= CORNER_ROWS and row < CORNER_ROWS + BAND_ROWS
+    local pieces = {}
+    if row == middle_row then
+      pieces[1] = { string.rep(" ", left - 6) .. "left  ", "EinaHint" }
+    else
+      pieces[1] = { string.rep(" ", left) }
+    end
+    for col = 0, grid_cols - 1 do
+      local in_band_col = col >= CORNER_COLS and col < CORNER_COLS + BAND_COLS
+      local center = row == middle_row and col == CORNER_COLS + math.floor(BAND_COLS / 2)
+      if row == dot_row and col == dot_col then
+        pieces[#pieces + 1] = { "●", "EinaDot" }
+      elseif center then
+        pieces[#pieces + 1] = { "·", "EinaHint" }
+      elseif in_band_row or in_band_col then
+        pieces[#pieces + 1] = { " " }
+      else
+        pieces[#pieces + 1] = { "▒", "EinaZone" }
+      end
+    end
+    if row == middle_row then
+      pieces[#pieces + 1] = { "  right", "EinaHint" }
+    end
+    add(pieces)
+  end
+  add({ { centered("freedom"), "EinaHint" } })
+
+  return lines, marks
+end
+
+-- Lays out the whole habitat around a scene (from pet_scene, list_scene or
+-- stats_scene).
 -- `status` holds the bar values, e.g. { mood = 100, satiety = 80 }.
 -- Returns the habitat's lines and marks.
 function M.build(scene_lines, scene_marks, status)
