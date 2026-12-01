@@ -198,7 +198,7 @@ local function set_keys()
         state.selected = math.max(1, math.min(#books, state.selected + by))
         draw()
       elseif state.screen == "books" then
-        local rows = habitat.height - 3 -- as many books as the Books screen shows
+        local rows = habitat.books_rows() -- as many books as the Books screen shows
         state.books_top = math.max(1, math.min(#books - rows + 1, state.books_top + by))
         draw()
       end
@@ -255,6 +255,9 @@ function M.open()
   state.win = vim.api.nvim_open_win(state.buf, true, window_config(state.width, state.height))
   -- Use the editor background instead of the float's, so the pet blends in.
   vim.wo[state.win].winhighlight = "NormalFloat:Normal"
+  -- A line that's ever too long gets cut at the edge instead of wrapping onto
+  -- the next row and pushing the layout down.
+  vim.wo[state.win].wrap = false
 
   set_keys()
   -- Hide the cursor while it's in eina's window, show it again when it
