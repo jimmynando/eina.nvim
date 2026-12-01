@@ -109,10 +109,44 @@ M.heart = {
   "......h......",
 }
 
+-- Shown above eina's head depending on its form, on the same canvas as the
+-- heart. Moderate has none. For now each form is a circle in its own colour;
+-- replace any of them with a real symbol (same canvas, up to 13 x 8).
+M.symbols = {
+  ["authoritarian-left"] = {
+    ".....rrr.....",
+    "....rrrrr....",
+    "....rrrrr....",
+    ".....rrr.....",
+  },
+  ["authoritarian-right"] = {
+    ".....bbb.....",
+    "....bbbbb....",
+    "....bbbbb....",
+    ".....bbb.....",
+  },
+  ["libertarian-left"] = {
+    ".....ggg.....",
+    "....ggggg....",
+    "....ggggg....",
+    ".....ggg.....",
+  },
+  ["libertarian-right"] = {
+    ".....ppp.....",
+    "....ppppp....",
+    "....ppppp....",
+    ".....ppp.....",
+  },
+}
+
 M.palette = {
   ["#"] = "#ebdbb2", -- light cream, readable on dark themes
   ["_"] = "#ebdbb2", -- the closed eyes, same cream
   ["h"] = "#b00000", -- the heart, red as blood
+  ["r"] = "#fb4934", -- authoritarian-left: red
+  ["b"] = "#83a598", -- authoritarian-right: blue
+  ["g"] = "#b8bb26", -- libertarian-left: green
+  ["p"] = "#d3869b", -- libertarian-right: purple
 }
 
 return M
