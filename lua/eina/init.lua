@@ -11,7 +11,7 @@ local M = {}
 
 local saved = storage.load() or {}
 
-local HEART_MS = 1000 -- how long the heart shows after a pet
+local PET_MS = 1000 -- how long the marker stays red after a pet
 
 local state = {
   buf = nil,
@@ -23,8 +23,8 @@ local state = {
   status = needs.restore(saved.status),
   -- An old save file without a time starts draining from now.
   updated_at = type(saved.updated_at) == "number" and saved.updated_at or os.time(),
-  heart = false, -- whether the heart is showing above eina's head
-  heart_id = 0, -- counts pets, so only the latest pet's timer hides the heart
+  petted = false, -- whether the marker is red right now, after a pet
+  pet_id = 0, -- counts pets, so only the latest pet's timer ends the red
   -- Where eina is on the compass: picked up from the saved file, or the
   -- middle the very first time.
   compass = compass.restore(saved.compass),
@@ -115,20 +115,22 @@ local function draw()
   elseif state.screen == "stats" then
     scene_lines, scene_marks = habitat.stats_scene(state.compass)
   else
-    -- Add the headroom above eina's head, where the heart or symbol goes.
+    -- Add the headroom above eina's head, where the marker goes.
     local frame = sprite.frames[state.frame]
     local rows = {}
     for _ = 1, sprite.headroom do
       rows[#rows + 1] = string.rep(".", #frame[1])
     end
     vim.list_extend(rows, frame)
-    -- Above the head: the heart right after a pet, otherwise the symbol of
-    -- eina's form (moderate has none).
-    local symbol = sprite.symbols[compass.form(state.compass)]
-    if state.heart then
-      rows = render.overlay(rows, sprite.heart)
-    elseif symbol then
-      rows = render.overlay(rows, symbol)
+    -- The marker on eina's ears: red right after a pet, otherwise the colour
+    -- of eina's form (moderate has none, so no marker).
+    local color = state.petted and sprite.marker_colors.petted
+      or sprite.marker_colors[compass.form(state.compass)]
+    if color then
+      local marker = vim.tbl_map(function(row)
+        return (row:gsub("o", color))
+      end, sprite.marker)
+      rows = render.overlay(rows, marker)
     end
     local sprite_lines, sprite_marks = render.to_lines(rows)
     local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
@@ -264,7 +266,7 @@ end
 function M.close()
   stop_animation()
   show_cursor()
-  state.heart = false
+  state.petted = false
   if is_inside() and state.prev_win and vim.api.nvim_win_is_valid(state.prev_win) then
     vim.api.nvim_set_current_win(state.prev_win)
   end
@@ -286,8 +288,8 @@ function M.toggle()
   end
 end
 
--- Pets eina: raises mood and shows the heart above its head for a moment.
--- Petting again while the heart shows keeps it up for another HEART_MS.
+-- Pets eina: raises mood and turns the marker on its ears red for a moment.
+-- Petting again while it's red keeps it red for another PET_MS.
 function M.pet()
   catch_up()
   state.status = needs.pet(state.status)
@@ -296,16 +298,16 @@ function M.pet()
     return
   end
   state.screen = "pet" -- petting from the book list or Stats goes back to eina
-  state.heart = true
-  state.heart_id = state.heart_id + 1
-  local id = state.heart_id
+  state.petted = true
+  state.pet_id = state.pet_id + 1
+  local id = state.pet_id
   draw()
   vim.defer_fn(function()
-    if id == state.heart_id and M.is_open() then -- skip if petted again since
-      state.heart = false
+    if id == state.pet_id and M.is_open() then -- skip if petted again since
+      state.petted = false
       draw()
     end
-  end, HEART_MS)
+  end, PET_MS)
 end
 
 -- Titles of every book eina can eat, for completing `:Eina feed`.
