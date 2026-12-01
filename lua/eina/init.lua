@@ -4,8 +4,11 @@ local habitat = require("eina.habitat")
 local highlight = require("eina.highlight")
 local render = require("eina.render")
 local sprite = require("eina.sprite")
+local storage = require("eina.storage")
 
 local M = {}
+
+local saved = storage.load() or {}
 
 local state = {
   buf = nil,
@@ -14,9 +17,9 @@ local state = {
   height = 0,
   -- Bar values from 0 to 100. Fixed for now: nothing changes them yet.
   status = { mood = 100, satiety = 100 },
-  -- Where eina is on the compass. Starts in the middle; not saved yet, so it
-  -- resets when Neovim restarts.
-  compass = compass.start,
+  -- Where eina is on the compass: picked up from the saved file, or the
+  -- middle the very first time.
+  compass = compass.restore(saved.compass),
   timer = nil, -- plays the animation while the window is open
   step = 1, -- which step of sprite.animation is showing
 }
@@ -144,6 +147,7 @@ function M.feed(title)
   for _, book in ipairs(books) do
     if book.title:lower() == vim.trim(title):lower() then
       state.compass = compass.feed(state.compass, book)
+      storage.save({ compass = state.compass })
       vim.notify(("eina ate %s → econ %s, social %s (%s)"):format(
         book.title,
         signed(state.compass.econ),
