@@ -1,3 +1,5 @@
+local books = require("eina.books")
+local compass = require("eina.compass")
 local habitat = require("eina.habitat")
 local highlight = require("eina.highlight")
 local render = require("eina.render")
@@ -12,6 +14,9 @@ local state = {
   height = 0,
   -- Bar values from 0 to 100. Fixed for now: nothing changes them yet.
   status = { mood = 100, satiety = 100 },
+  -- Where eina is on the compass. Starts in the middle; not saved yet, so it
+  -- resets when Neovim restarts.
+  compass = compass.start,
   timer = nil, -- plays the animation while the window is open
   step = 1, -- which step of sprite.animation is showing
 }
@@ -119,6 +124,39 @@ function M.toggle()
   else
     M.open()
   end
+end
+
+-- Titles of every book eina can eat, for completing `:Eina feed`.
+function M.book_titles()
+  return vim.tbl_map(function(book)
+    return book.title
+  end, books)
+end
+
+-- "+2", "-4" or "0", for messages.
+local function signed(n)
+  return n == 0 and "0" or ("%+d"):format(n)
+end
+
+-- Feeds eina the book with this title (any capitalization) and says where it
+-- landed. For testing the compass until the Feed action exists.
+function M.feed(title)
+  for _, book in ipairs(books) do
+    if book.title:lower() == vim.trim(title):lower() then
+      state.compass = compass.feed(state.compass, book)
+      vim.notify(("eina ate %s → econ %s, social %s (%s)"):format(
+        book.title,
+        signed(state.compass.econ),
+        signed(state.compass.social),
+        compass.form(state.compass)
+      ))
+      return
+    end
+  end
+  vim.notify(
+    ("eina doesn't know %q. Books: %s"):format(title, table.concat(M.book_titles(), ", ")),
+    vim.log.levels.WARN
+  )
 end
 
 -- Stay centered when the terminal is resized. Registered once, when the

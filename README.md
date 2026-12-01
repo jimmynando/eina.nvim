@@ -22,9 +22,11 @@ Early days. What works today:
 - eina in a habitat window in the center of the screen
 - an idle animation: it blinks, glances left and right, and shivers
 - mood and satiety bars
+- feeding eina books with `:Eina feed`, which moves it on the grid
 
 Not yet: the actions (`[f]`, `[b]`, `[s]`, `[q]`) are shown but don't do
-anything, the bars stay full, and there are no books or forms yet.
+anything, the bars stay full, eina doesn't change form yet, and it forgets
+what it ate when Neovim restarts.
 
 ## Requirements
 
@@ -42,6 +44,17 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 ## Usage
 
 `:Eina` shows or hides eina.
+
+`:Eina feed <book>` feeds it a book (Tab completes the titles) and tells you
+where it landed:
+
+```
+eina ate Leviathan → econ 0, social +2 (moderate)
+```
+
+The books, and how far each one moves eina, are in `lua/eina/books.lua`.
+eina only takes a corner form once it's more than 3 steps from the middle on
+both axes; until then it's moderate.
 
 eina doesn't set any keymaps on its own. To add one:
 
