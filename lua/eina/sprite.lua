@@ -95,54 +95,37 @@ M.animation = {
 }
 
 -- Colors are hex codes or color names (see :help gui-colors).
--- Empty pixel rows above eina's head, where symbols like the heart appear.
+-- Empty pixel rows above eina's head, where the marker goes.
 M.headroom = 4
 
--- Shown above eina's head for a moment each time you pet it. Drawn on a
--- canvas that starts at the top of the headroom: the first 4 rows are above
--- the head, and row 5 is the top row of eina's ears.
-M.heart = {
-  "....hh.hh....",
-  "...hhhhhhh...",
-  "....hhhhh....",
-  ".....hhh.....",
-  "......h......",
+-- eina's status marker, resting on its ears. It's the one place that shows
+-- how eina is doing: its shape stays the same and only its colour changes.
+-- Drawn on a canvas that starts at the top of the headroom: the first 4 rows
+-- are above the head, and row 5 is the top row of eina's ears. "o" marks the
+-- pixels that take the colour.
+M.marker = {
+  ".............",
+  ".............",
+  ".............",
+  ".....ooo.....",
+  "......o......",
 }
 
--- Shown above eina's head depending on its form, on the same canvas as the
--- heart. Moderate has none. For now each form is a circle in its own colour;
--- replace any of them with a real symbol (same canvas, up to 13 x 8).
-M.symbols = {
-  ["authoritarian-left"] = {
-    ".....rrr.....",
-    "....rrrrr....",
-    "....rrrrr....",
-    ".....rrr.....",
-  },
-  ["authoritarian-right"] = {
-    ".....bbb.....",
-    "....bbbbb....",
-    "....bbbbb....",
-    ".....bbb.....",
-  },
-  ["libertarian-left"] = {
-    ".....ggg.....",
-    "....ggggg....",
-    "....ggggg....",
-    ".....ggg.....",
-  },
-  ["libertarian-right"] = {
-    ".....ppp.....",
-    "....ppppp....",
-    "....ppppp....",
-    ".....ppp.....",
-  },
+-- Which palette colour the marker takes, by situation. The form colours show
+-- normally; "petted" takes over for a moment after a pet. Moderate has no
+-- colour, so the marker is hidden then (except right after a pet).
+M.marker_colors = {
+  ["authoritarian-left"] = "r",
+  ["authoritarian-right"] = "b",
+  ["libertarian-left"] = "g",
+  ["libertarian-right"] = "p",
+  petted = "h",
 }
 
 M.palette = {
   ["#"] = "#ebdbb2", -- light cream, readable on dark themes
   ["_"] = "#ebdbb2", -- the closed eyes, same cream
-  ["h"] = "#b00000", -- the heart, red as blood
+  ["h"] = "#b00000", -- right after a pet: red as blood
   ["r"] = "#fb4934", -- authoritarian-left: red
   ["b"] = "#83a598", -- authoritarian-right: blue
   ["g"] = "#b8bb26", -- libertarian-left: green
