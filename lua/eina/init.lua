@@ -32,10 +32,11 @@ local state = {
   step = 1, -- which step of sprite.animation is showing
   frame = "idle", -- the face showing right now
   shift = 0, -- how far eina is from the middle right now
-  -- What the habitat shows: "pet" (eina), "feed" (the book list) or
-  -- "stats" (the compass grid).
+  -- What the habitat shows: "pet" (eina), "feed" (the book list to pick
+  -- from), "books" (each book with its direction) or "stats" (the compass map).
   screen = "pet",
   selected = 1, -- the highlighted book in the feed list
+  books_top = 1, -- the first book shown on the Books screen, for scrolling
   prev_win = nil, -- where your cursor was before entering eina, to go back
 }
 
@@ -112,6 +113,8 @@ local function draw()
     local titles = M.book_titles()
     scene_lines, scene_marks, cursor_row =
       habitat.list_scene(titles, state.selected, "j/k move · Enter feed · Esc back")
+  elseif state.screen == "books" then
+    scene_lines, scene_marks = habitat.books_scene(books, state.books_top)
   elseif state.screen == "stats" then
     scene_lines, scene_marks = habitat.stats_scene(state.compass)
   else
@@ -138,7 +141,8 @@ local function draw()
     x = math.max(0, math.min(x, habitat.width - sprite_width)) -- stay inside the box
     scene_lines, scene_marks = habitat.pet_scene(sprite_lines, sprite_marks, x)
   end
-  local full = state.screen == "stats" -- the map uses the whole box, without the bars
+  -- The Books and Stats screens use the whole box, without the bars.
+  local full = state.screen == "books" or state.screen == "stats"
   local lines, marks = habitat.build(scene_lines, scene_marks, state.status, full)
 
   vim.bo[state.buf].modifiable = true
@@ -188,15 +192,14 @@ local function set_keys()
   local function map(key, action)
     vim.keymap.set("n", key, action, { buffer = state.buf, nowait = true, silent = true })
   end
-  local function coming_soon(name)
-    return function()
-      vim.notify("eina: " .. name .. " is coming soon")
-    end
-  end
   local function move(by)
     return function()
       if state.screen == "feed" then
         state.selected = math.max(1, math.min(#books, state.selected + by))
+        draw()
+      elseif state.screen == "books" then
+        local rows = habitat.height - 3 -- as many books as the Books screen shows
+        state.books_top = math.max(1, math.min(#books - rows + 1, state.books_top + by))
         draw()
       end
     end
@@ -209,7 +212,10 @@ local function set_keys()
   map("p", function()
     M.pet()
   end)
-  map("b", coming_soon("Books"))
+  map("b", function()
+    state.books_top = 1
+    show(state.screen == "books" and "pet" or "books")
+  end)
   map("s", function()
     show(state.screen == "stats" and "pet" or "stats")
   end)
