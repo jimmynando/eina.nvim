@@ -131,8 +131,11 @@ end
 
 -- Stats grid sizes: each corner (a form) is CORNER_COLS x CORNER_ROWS cells,
 -- and the moderate plus between them is BAND_COLS wide and BAND_ROWS tall.
+-- Up/down, eina's dot is half a row tall (it can sit in the top or bottom half
+-- of a row), so each zone has twice as many places as it has rows: enough
+-- that every possible meal visibly moves the dot.
 local CORNER_COLS, BAND_COLS = 9, 11
-local CORNER_ROWS, BAND_ROWS = 3, 1
+local CORNER_ROWS, BAND_ROWS = 4, 4
 
 -- Which cell a compass value falls in, counting from the negative end (left,
 -- or freedom). The values in each zone are spread over that zone's cells, so
@@ -153,11 +156,20 @@ local function place(value, corner_cells, band_cells)
   end
 end
 
+-- Which grid row a social value is on, and whether it's the top half of that
+-- row. Rows count from the top, and the top is authority (+), so it's flipped.
+local function vertical(social)
+  local grid_rows = 2 * CORNER_ROWS + BAND_ROWS
+  local half = 2 * grid_rows - 1 - place(social, 2 * CORNER_ROWS, 2 * BAND_ROWS)
+  return math.floor(half / 2), half % 2 == 0
+end
+
 -- The Stats screen: a map of the compass with eina as a dot. The shaded
--- corners are the 4 forms; the blank plus between them is moderate.
+-- corners are the 4 forms; the blank plus between them is moderate. It takes
+-- the whole box below the actions (see `full` in M.build).
 --
 --                    authority
---          ▒▒▒▒▒▒▒▒▒           ▒▒▒●▒▒▒▒▒
+--          ▒▒▒▒▒▒▒▒▒           ▒▒▒▀▒▒▒▒▒
 --    left               ·                     right
 --          ▒▒▒▒▒▒▒▒▒           ▒▒▒▒▒▒▒▒▒
 --                     freedom
@@ -167,11 +179,12 @@ function M.stats_scene(position)
   local grid_cols = 2 * CORNER_COLS + BAND_COLS
   local grid_rows = 2 * CORNER_ROWS + BAND_ROWS
   local left = math.floor((M.width - grid_cols) / 2) -- where the grid starts
-  local middle_row = CORNER_ROWS -- the row the "left" and "right" labels go on
 
   local dot_col = place(position.econ, CORNER_COLS, BAND_COLS)
-  -- Rows count from the top, and the top is authority (+), so flip it.
-  local dot_row = grid_rows - 1 - place(position.social, CORNER_ROWS, BAND_ROWS)
+  local dot_row, dot_on_top = vertical(position.social)
+  -- The center (0, 0), where the "left" and "right" labels go too.
+  local center_col = place(0, CORNER_COLS, BAND_COLS)
+  local center_row = vertical(0)
 
   local function centered(text)
     return string.rep(" ", math.floor((M.width - #text) / 2)) .. text
@@ -184,27 +197,25 @@ function M.stats_scene(position)
     vim.list_extend(marks, line_marks)
   end
 
-  -- The map is 9 rows; any rows left over go on top, as space below the
-  -- actions row.
+  -- Any rows the map doesn't need go on top, as space below the actions row.
   local map_rows = grid_rows + 2 -- plus the "authority" and "freedom" rows
-  for _ = 1, M.scene_height - map_rows do
+  for _ = 1, M.height - 1 - map_rows do
     add({})
   end
   add({ { centered("authority"), "EinaHint" } })
   for row = 0, grid_rows - 1 do
     local in_band_row = row >= CORNER_ROWS and row < CORNER_ROWS + BAND_ROWS
     local pieces = {}
-    if row == middle_row then
+    if row == center_row then
       pieces[1] = { string.rep(" ", left - 6) .. "left  ", "EinaHint" }
     else
       pieces[1] = { string.rep(" ", left) }
     end
     for col = 0, grid_cols - 1 do
       local in_band_col = col >= CORNER_COLS and col < CORNER_COLS + BAND_COLS
-      local center = row == middle_row and col == CORNER_COLS + math.floor(BAND_COLS / 2)
       if row == dot_row and col == dot_col then
-        pieces[#pieces + 1] = { "●", "EinaDot" }
-      elseif center then
+        pieces[#pieces + 1] = { dot_on_top and "▀" or "▄", "EinaDot" }
+      elseif row == center_row and col == center_col then
         pieces[#pieces + 1] = { "·", "EinaHint" }
       elseif in_band_row or in_band_col then
         pieces[#pieces + 1] = { " " }
@@ -212,7 +223,7 @@ function M.stats_scene(position)
         pieces[#pieces + 1] = { "▒", "EinaZone" }
       end
     end
-    if row == middle_row then
+    if row == center_row then
       pieces[#pieces + 1] = { "  right", "EinaHint" }
     end
     add(pieces)
@@ -225,8 +236,10 @@ end
 -- Lays out the whole habitat around a scene (from pet_scene, list_scene or
 -- stats_scene).
 -- `status` holds the bar values, e.g. { mood = 100, satiety = 80 }.
+-- With `full`, the scene takes the whole box below the actions, and the floor
+-- and bars aren't drawn (the Stats map uses this to be taller).
 -- Returns the habitat's lines and marks.
-function M.build(scene_lines, scene_marks, status)
+function M.build(scene_lines, scene_marks, status, full)
   local lines, marks = {}, {}
   local function add(pieces)
     local line, line_marks = join(#lines, pieces)
@@ -242,6 +255,10 @@ function M.build(scene_lines, scene_marks, status)
     local moved = vim.deepcopy(mark)
     moved.row = mark.row + top
     marks[#marks + 1] = moved
+  end
+
+  if full then
+    return lines, marks
   end
 
   add({ { string.rep(FLOOR, M.width), "EinaFloor" } })

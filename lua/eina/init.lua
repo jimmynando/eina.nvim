@@ -138,7 +138,8 @@ local function draw()
     x = math.max(0, math.min(x, habitat.width - sprite_width)) -- stay inside the box
     scene_lines, scene_marks = habitat.pet_scene(sprite_lines, sprite_marks, x)
   end
-  local lines, marks = habitat.build(scene_lines, scene_marks, state.status)
+  local full = state.screen == "stats" -- the map uses the whole box, without the bars
+  local lines, marks = habitat.build(scene_lines, scene_marks, state.status, full)
 
   vim.bo[state.buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
