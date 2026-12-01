@@ -7,7 +7,7 @@
 local M = {}
 
 M.width = 44 -- inside the border, in columns
-M.height = 14
+M.height = 15
 M.scene_height = M.height - 5 -- minus actions, floor, 2 bars and the gap between them
 
 -- Shown above eina. The keys work while your cursor is in eina's window.
@@ -184,6 +184,12 @@ function M.stats_scene(position)
     vim.list_extend(marks, line_marks)
   end
 
+  -- The map is 9 rows; any rows left over go on top, as space below the
+  -- actions row.
+  local map_rows = grid_rows + 2 -- plus the "authority" and "freedom" rows
+  for _ = 1, M.scene_height - map_rows do
+    add({})
+  end
   add({ { centered("authority"), "EinaHint" } })
   for row = 0, grid_rows - 1 do
     local in_band_row = row >= CORNER_ROWS and row < CORNER_ROWS + BAND_ROWS

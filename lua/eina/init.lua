@@ -2,6 +2,7 @@ local books = require("eina.books")
 local compass = require("eina.compass")
 local habitat = require("eina.habitat")
 local highlight = require("eina.highlight")
+local needs = require("eina.needs")
 local render = require("eina.render")
 local sprite = require("eina.sprite")
 local storage = require("eina.storage")
@@ -10,17 +11,6 @@ local M = {}
 
 local saved = storage.load() or {}
 
--- Turns saved bar values back into valid ones: anything missing or odd
--- becomes 100 (full), and everything stays between 0 and 100.
-local function restore_status(status)
-  status = type(status) == "table" and status or {}
-  local function percent(n)
-    return type(n) == "number" and math.max(0, math.min(100, n)) or 100
-  end
-  return { mood = percent(status.mood), satiety = percent(status.satiety) }
-end
-
-local MOOD_PER_PET = 10 -- how much one pet raises mood, in %
 local HEART_MS = 1000 -- how long the heart shows after a pet
 
 local state = {
@@ -28,9 +18,11 @@ local state = {
   win = nil,
   width = 0,
   height = 0,
-  -- Bar values from 0 to 100, picked up from the saved file. Petting raises
-  -- mood; nothing lowers either bar yet.
-  status = restore_status(saved.status),
+  -- Bar values from 0 to 100, as they were at `updated_at` (a time in
+  -- seconds). They drain from there; catch_up() brings them to now.
+  status = needs.restore(saved.status),
+  -- An old save file without a time starts draining from now.
+  updated_at = type(saved.updated_at) == "number" and saved.updated_at or os.time(),
   heart = false, -- whether the heart is showing above eina's head
   heart_id = 0, -- counts pets, so only the latest pet's timer hides the heart
   -- Where eina is on the compass: picked up from the saved file, or the
@@ -47,9 +39,18 @@ local state = {
   prev_win = nil, -- where your cursor was before entering eina, to go back
 }
 
--- Writes everything eina remembers to the save file.
+-- Drains the bars for the time that passed since they were last updated,
+-- including while Neovim was closed.
+local function catch_up()
+  local now = os.time()
+  state.status = needs.drain(state.status, now - state.updated_at)
+  state.updated_at = now
+end
+
+-- Writes everything eina remembers to the save file, with the time, so the
+-- bars can keep draining from there next time.
 local function save()
-  storage.save({ compass = state.compass, status = state.status })
+  storage.save({ compass = state.compass, status = state.status, updated_at = state.updated_at })
 end
 
 local BORDER = 2 -- the border adds one cell on each side
@@ -105,6 +106,7 @@ end
 
 -- Fills the buffer with the whole habitat, showing the current screen.
 local function draw()
+  catch_up() -- so the bars on screen are up to date
   local scene_lines, scene_marks, cursor_row
   if state.screen == "feed" then
     local titles = M.book_titles()
@@ -282,7 +284,8 @@ end
 -- Pets eina: raises mood and shows the heart above its head for a moment.
 -- Petting again while the heart shows keeps it up for another HEART_MS.
 function M.pet()
-  state.status.mood = math.min(100, state.status.mood + MOOD_PER_PET)
+  catch_up()
+  state.status = needs.pet(state.status)
   save()
   if not M.is_open() then
     return
@@ -312,13 +315,23 @@ local function signed(n)
   return n == 0 and "0" or ("%+d"):format(n)
 end
 
--- Feeds eina the book with this title (any capitalization) and says where it
--- landed. Used by the [f] Feed list and by `:Eina feed`.
+-- Feeds eina the book with this title (any capitalization): it fills
+-- satiety and moves eina on the compass, then says where it landed. A full
+-- eina refuses the book. Used by the [f] Feed list and by `:Eina feed`.
 function M.feed(title)
   for _, book in ipairs(books) do
     if book.title:lower() == vim.trim(title):lower() then
+      catch_up()
+      if needs.is_full(state.status) then
+        vim.notify(("eina is full and won't eat %s"):format(book.title))
+        return
+      end
       state.compass = compass.feed(state.compass, book)
+      state.status = needs.feed(state.status)
       save()
+      if M.is_open() then
+        draw() -- show the fuller satiety bar right away
+      end
       vim.notify(("eina ate %s → econ %s, social %s (%s)"):format(
         book.title,
         signed(state.compass.econ),
