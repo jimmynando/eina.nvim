@@ -10,13 +10,29 @@ local M = {}
 
 local saved = storage.load() or {}
 
+-- Turns saved bar values back into valid ones: anything missing or odd
+-- becomes 100 (full), and everything stays between 0 and 100.
+local function restore_status(status)
+  status = type(status) == "table" and status or {}
+  local function percent(n)
+    return type(n) == "number" and math.max(0, math.min(100, n)) or 100
+  end
+  return { mood = percent(status.mood), satiety = percent(status.satiety) }
+end
+
+local MOOD_PER_PET = 10 -- how much one pet raises mood, in %
+local HEART_MS = 1000 -- how long the heart shows after a pet
+
 local state = {
   buf = nil,
   win = nil,
   width = 0,
   height = 0,
-  -- Bar values from 0 to 100. Fixed for now: nothing changes them yet.
-  status = { mood = 100, satiety = 100 },
+  -- Bar values from 0 to 100, picked up from the saved file. Petting raises
+  -- mood; nothing lowers either bar yet.
+  status = restore_status(saved.status),
+  heart = false, -- whether the heart is showing above eina's head
+  heart_id = 0, -- counts pets, so only the latest pet's timer hides the heart
   -- Where eina is on the compass: picked up from the saved file, or the
   -- middle the very first time.
   compass = compass.restore(saved.compass),
@@ -30,6 +46,11 @@ local state = {
   selected = 1, -- the highlighted book in the feed list
   prev_win = nil, -- where your cursor was before entering eina, to go back
 }
+
+-- Writes everything eina remembers to the save file.
+local function save()
+  storage.save({ compass = state.compass, status = state.status })
+end
 
 local BORDER = 2 -- the border adds one cell on each side
 
@@ -92,7 +113,17 @@ local function draw()
   elseif state.screen == "stats" then
     scene_lines, scene_marks = habitat.stats_scene(state.compass)
   else
-    local sprite_lines, sprite_marks = render.to_lines(sprite.frames[state.frame])
+    -- Add the headroom above eina's head, and the heart in it if it's showing.
+    local frame = sprite.frames[state.frame]
+    local rows = {}
+    for _ = 1, sprite.headroom do
+      rows[#rows + 1] = string.rep(".", #frame[1])
+    end
+    vim.list_extend(rows, frame)
+    if state.heart then
+      rows = render.overlay(rows, sprite.heart)
+    end
+    local sprite_lines, sprite_marks = render.to_lines(rows)
     local sprite_width = vim.fn.strdisplaywidth(sprite_lines[1])
     local x = math.floor((habitat.width - sprite_width) / 2) + state.shift
     x = math.max(0, math.min(x, habitat.width - sprite_width)) -- stay inside the box
@@ -165,6 +196,9 @@ local function set_keys()
     state.selected = 1
     show("feed")
   end)
+  map("p", function()
+    M.pet()
+  end)
   map("b", coming_soon("Books"))
   map("s", function()
     show(state.screen == "stats" and "pet" or "stats")
@@ -223,6 +257,7 @@ end
 function M.close()
   stop_animation()
   show_cursor()
+  state.heart = false
   if is_inside() and state.prev_win and vim.api.nvim_win_is_valid(state.prev_win) then
     vim.api.nvim_set_current_win(state.prev_win)
   end
@@ -244,6 +279,27 @@ function M.toggle()
   end
 end
 
+-- Pets eina: raises mood and shows the heart above its head for a moment.
+-- Petting again while the heart shows keeps it up for another HEART_MS.
+function M.pet()
+  state.status.mood = math.min(100, state.status.mood + MOOD_PER_PET)
+  save()
+  if not M.is_open() then
+    return
+  end
+  state.screen = "pet" -- petting from the book list or Stats goes back to eina
+  state.heart = true
+  state.heart_id = state.heart_id + 1
+  local id = state.heart_id
+  draw()
+  vim.defer_fn(function()
+    if id == state.heart_id and M.is_open() then -- skip if petted again since
+      state.heart = false
+      draw()
+    end
+  end, HEART_MS)
+end
+
 -- Titles of every book eina can eat, for completing `:Eina feed`.
 function M.book_titles()
   return vim.tbl_map(function(book)
@@ -262,7 +318,7 @@ function M.feed(title)
   for _, book in ipairs(books) do
     if book.title:lower() == vim.trim(title):lower() then
       state.compass = compass.feed(state.compass, book)
-      storage.save({ compass = state.compass })
+      save()
       vim.notify(("eina ate %s → econ %s, social %s (%s)"):format(
         book.title,
         signed(state.compass.econ),

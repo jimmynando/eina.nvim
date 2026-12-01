@@ -59,4 +59,19 @@ function M.to_lines(sprite)
   return lines, marks
 end
 
+-- Stacks two sprites: `top` is drawn over `base`, starting at base's first
+-- row. Empty pixels in `top` let `base` show through. Returns a new sprite.
+function M.overlay(base, top)
+  local rows = vim.deepcopy(base)
+  for r, top_row in ipairs(top) do
+    local pixels = {}
+    for x = 1, #rows[r] do
+      local pixel = top_row:sub(x, x)
+      pixels[x] = is_filled(pixel) and pixel or rows[r]:sub(x, x)
+    end
+    rows[r] = table.concat(pixels)
+  end
+  return rows
+end
+
 return M
