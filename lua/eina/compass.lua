@@ -13,6 +13,16 @@ end
 
 M.start = { econ = 0, social = 0 }
 
+-- Turns a saved position back into a valid one: missing or non-number
+-- values become 0, and anything past the limits is pulled back in.
+function M.restore(saved)
+  saved = type(saved) == "table" and saved or {}
+  local function number(n)
+    return type(n) == "number" and clamp(n) or 0
+  end
+  return { econ = number(saved.econ), social = number(saved.social) }
+end
+
 -- Returns where eina ends up after eating `book`.
 function M.feed(position, book)
   return {

@@ -23,10 +23,10 @@ Early days. What works today:
 - an idle animation: it blinks, glances left and right, and shivers
 - mood and satiety bars
 - feeding eina books with `:Eina feed`, which moves it on the grid
+- eina remembers where it is between Neovim sessions
 
 Not yet: the actions (`[f]`, `[b]`, `[s]`, `[q]`) are shown but don't do
-anything, the bars stay full, eina doesn't change form yet, and it forgets
-what it ate when Neovim restarts.
+anything, the bars stay full, and eina doesn't change form yet.
 
 ## Requirements
 
@@ -55,6 +55,10 @@ eina ate Leviathan → econ 0, social +2 (moderate)
 The books, and how far each one moves eina, are in `lua/eina/books.lua`.
 eina only takes a corner form once it's more than 3 steps from the middle on
 both axes; until then it's moderate.
+
+eina's position is saved after every meal in Neovim's data folder, usually
+`~/.local/share/nvim/eina.json`. To start over from the middle, delete that
+file.
 
 eina doesn't set any keymaps on its own. To add one:
 
